@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>ma.enset</groupId>
+    <artifactId>tp3-spark-sql</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <spark.version>4.1.1</spark.version>
+        <scala.binary.version>2.13</scala.binary.version>
+        <!--
+            Spark 4.1.1 officially supports Java 17 and 21 only. We pin
+            the exec plugin to JDK 21 (installed via `brew install openjdk@21`)
+            so `mvn exec:exec` works even if the user's default `java` on
+            PATH is a newer JDK like 26, where Spark fails with
+            ClassNotFoundException: jdk.internal.ref.Cleaner.
+
+            If your JDK 21 lives elsewhere, override on the command line:
+                mvn -Djava21.home=/path/to/jdk-21 compile exec:exec
+        -->
+        <java21.home>/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home</java21.home>
+    </properties>
+
+    <dependencies>
+        <!-- Spark Core (provides RDDs, SparkContext, scheduling, ...) -->
+        <dependency>
+            <groupId>org.apache.spark</groupId>
+            <artifactId>spark-core_${scala.binary.version}</artifactId>
+            <version>${spark.version}</version>
+            <scope>compile</scope>
+        </dependency>
+
+        <!-- Spark SQL (DataFrame, Dataset, Catalyst, ANSI SQL) -->
+        <dependency>
+            <groupId>org.apache.spark</groupId>
+            <artifactId>spark-sql_${scala.binary.version}</artifactId>
+            <version>${spark.version}</version>
+            <scope>compile</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!--
+            The starter project keeps SparkSQLApp.java at the module root with
+            package ma.enset (matching the existing .iml). To let Maven find the
+            file without restructuring the directory, we point sourceDirectory
+            at the basedir. The package declaration ("package ma.enset;") still
+            resolves correctly because Maven's compiler walks the configured
+            source root for *.java files.
+
+            If you prefer a fully standard Maven layout instead, move the file to:
+                src/main/java/ma/enset/SparkSQLApp.java
+            and delete the <sourceDirectory> override below.
+        -->
+        <sourceDirectory>${project.basedir}</sourceDirectory>
+
+        <plugins>
+            <!-- Java 17 compiler -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <source>17</source>
+                    <target>17</target>
+                </configuration>
+            </plugin>
+
+            <!--
+                exec-maven-plugin: we use the `exec` goal (NOT `java`) so it
+                spawns a fresh JVM. This is the only way to apply the JVM
+                module-opens flags that Spark 4.x needs on Java 17+; the
+                `java` goal runs in Maven's own JVM where module flags
+                can't be added after startup.
+
+                Run with:
+                    mvn compile exec:exec
+            -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <executable>${java21.home}/bin/java</executable>
+                    <arguments>
+                        <argument>--add-opens=java.base/java.lang=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.lang.invoke=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.io=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.net=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.nio=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.util=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.util.concurrent=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/sun.nio.ch=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/sun.nio.cs=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/sun.security.action=ALL-UNNAMED</argument>
+                        <argument>--add-opens=java.base/sun.util.calendar=ALL-UNNAMED</argument>
+                        <argument>-classpath</argument>
+                        <classpath/>
+                        <argument>ma.enset.SparkSQLApp</argument>
+                    </arguments>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
